@@ -1,0 +1,250 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes unless explicitly matched
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ========================
+    // GLOBAL HARDENED HELPERS
+    // ========================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isOwner(uid) && isEmailVerified();
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'idlebx4@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ========================
+    // VALIDATION BLUEPRINTS
+    // ========================
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidFavoritesList(listVal) {
+      return listVal is list
+        && listVal.size() <= 100
+        && (listVal.size() == 0 || listVal[0] is int);
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'phone', 'role',
+          'walletBalance', 'provider', 'favoriteProductIds', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phone', 'role',
+          'walletBalance', 'provider', 'favoriteProductIds', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 40
+        && data.role in ['customer', 'admin']
+        && data.walletBalance is number && data.walletBalance >= 0
+        && data.provider is string && data.provider in ['google.com', 'password', 'mixed'] && data.provider.size() <= 40
+        && isValidFavoritesList(data.favoriteProductIds)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserOrder(data, uid, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'userId', 'orderNumber', 'productName', 'quantity',
+          'totalPrice', 'currency', 'orderStatus', 'paymentStatus',
+          'fulfillmentStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'userId', 'orderNumber', 'productName', 'quantity',
+          'totalPrice', 'currency', 'orderStatus', 'paymentStatus',
+          'fulfillmentStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.orderId) && data.orderId == orderId
+        && isValidId(data.userId) && data.userId == uid
+        && data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 64
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200
+        && data.quantity is number && data.quantity > 0
+        && data.totalPrice is number && data.totalPrice >= 0
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 12
+        && data.orderStatus is string && data.orderStatus.size() >= 1 && data.orderStatus.size() <= 60
+        && data.paymentStatus is string && data.paymentStatus in ['awaiting_payment', 'pending_review', 'confirmed', 'rejected']
+        && data.fulfillmentStatus is string && data.fulfillmentStatus in ['pending', 'processing', 'completed', 'failed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserTopup(data, uid, topupId) {
+      return data.keys().hasAll([
+          'topupId', 'userId', 'topupNumber', 'paymentMethodName',
+          'amount', 'currency', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'topupId', 'userId', 'topupNumber', 'paymentMethodName',
+          'amount', 'currency', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.topupId) && data.topupId == topupId
+        && isValidId(data.userId) && data.userId == uid
+        && data.topupNumber is string && data.topupNumber.size() >= 3 && data.topupNumber.size() <= 64
+        && data.paymentMethodName is string && data.paymentMethodName.size() >= 1 && data.paymentMethodName.size() <= 120
+        && data.amount is number && data.amount > 0
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 12
+        && data.status is string && data.status in ['pending_review', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ========================
+    // COLLECTION MATCH BLOCKS
+    // ========================
+
+    // Startup connection validation document (signed-in get only, no list/write)
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // Admins registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), uid)
+        && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isBootstrappedAdmin();
+    }
+
+    // User profiles (PII strictly isolated to owner & admin)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() && resource.data.uid is string;
+
+      allow create: if isValidId(uid)
+        && isVerifiedOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() || (incoming().role == 'customer' && incoming().walletBalance == 0)
+        );
+
+      allow update: if isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedOwner(uid)
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().walletBalance == existing().walletBalance
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'provider', 'favoriteProductIds', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin();
+
+      // User orders mirror subcollection
+      match /orders/{orderId} {
+        allow get: if isValidId(uid) && isValidId(orderId) && (isOwner(uid) || isAdmin());
+        allow list: if (isOwner(uid) || isAdmin()) && resource.data.userId == uid;
+
+        allow create: if isValidId(uid) && isValidId(orderId)
+          && isVerifiedOwner(uid)
+          && isValidUserOrder(incoming(), uid, orderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+
+        allow update: if isValidId(uid) && isValidId(orderId)
+          && isValidUserOrder(incoming(), uid, orderId)
+          && incoming().orderId == existing().orderId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isVerifiedOwner(uid)
+              && !(existing().fulfillmentStatus in ['completed', 'cancelled'])
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'orderStatus', 'paymentStatus', 'fulfillmentStatus', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(uid) && isValidId(orderId) && isAdmin();
+      }
+
+      // User wallet top-ups mirror subcollection
+      match /wallet_topups/{topupId} {
+        allow get: if isValidId(uid) && isValidId(topupId) && (isOwner(uid) || isAdmin());
+        allow list: if (isOwner(uid) || isAdmin()) && resource.data.userId == uid;
+
+        allow create: if isValidId(uid) && isValidId(topupId)
+          && isVerifiedOwner(uid)
+          && isValidUserTopup(incoming(), uid, topupId)
+          && incoming().status == 'pending_review'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+
+        allow update: if isValidId(uid) && isValidId(topupId)
+          && isValidUserTopup(incoming(), uid, topupId)
+          && incoming().topupId == existing().topupId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isAdmin();
+
+        allow delete: if isValidId(uid) && isValidId(topupId) && isAdmin();
+      }
+    }
+  }
+}

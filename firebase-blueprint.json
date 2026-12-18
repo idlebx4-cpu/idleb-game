@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry of platform administrator accounts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the admin.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin privilege was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer or admin profile synced with Firebase Auth and SQLite store account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Display name of the user.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Primary email address associated with the user account.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number for top-up follow-ups.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "admin"],
+          "description": "Account role; strictly restricted against self-escalation."
+        },
+        "walletBalance": {
+          "type": "number",
+          "description": "Read-only mirror of server wallet balance."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google.com", "password", "mixed"],
+          "description": "Primary Firebase sign-in provider.",
+          "maxLength": 40
+        },
+        "favoriteProductIds": {
+          "type": "array",
+          "description": "Bounded list of up to 100 favorite product numeric IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phone",
+        "role",
+        "walletBalance",
+        "provider",
+        "favoriteProductIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserOrderMirror": {
+      "title": "UserOrderMirror",
+      "description": "Persistent user order record synchronized with backend fulfillment.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Document ID matching SQLite order ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the order owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "description": "Human-readable order code.",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "productName": {
+          "type": "string",
+          "description": "Purchased product title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Purchased quantity."
+        },
+        "totalPrice": {
+          "type": "number",
+          "description": "Total order amount."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency code (e.g. USD).",
+          "minLength": 1,
+          "maxLength": 12
+        },
+        "orderStatus": {
+          "type": "string",
+          "description": "Localized order status label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["awaiting_payment", "pending_review", "confirmed", "rejected"],
+          "description": "Payment verification status."
+        },
+        "fulfillmentStatus": {
+          "type": "string",
+          "enum": ["pending", "processing", "completed", "failed", "cancelled"],
+          "description": "Fulfillment execution status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "orderId",
+        "userId",
+        "orderNumber",
+        "productName",
+        "quantity",
+        "totalPrice",
+        "currency",
+        "orderStatus",
+        "paymentStatus",
+        "fulfillmentStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserTopupMirror": {
+      "title": "UserTopupMirror",
+      "description": "Persistent wallet top-up request record owned by a user.",
+      "type": "object",
+      "properties": {
+        "topupId": {
+          "type": "string",
+          "description": "Document ID matching SQLite top-up ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topupNumber": {
+          "type": "string",
+          "description": "Human-readable top-up reference number.",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "paymentMethodName": {
+          "type": "string",
+          "description": "Selected payment channel name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number",
+          "description": "Requested top-up amount."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency code (e.g. USD).",
+          "minLength": 1,
+          "maxLength": 12
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_review", "approved", "rejected"],
+          "description": "Top-up review state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "topupId",
+        "userId",
+        "topupNumber",
+        "paymentMethodName",
+        "amount",
+        "currency",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin lookup documents."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated to the owner and admins."
+    },
+    "/users/{uid}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/UserOrderMirror" },
+      "description": "User-scoped persistent order history subcollection."
+    },
+    "/users/{uid}/wallet_topups/{topupId}": {
+      "schema": { "$ref": "#/entities/UserTopupMirror" },
+      "description": "User-scoped persistent wallet top-up history subcollection."
+    }
+  }
+}

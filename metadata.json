@@ -1,0 +1,8 @@
+{
+  "name": "Remix IDLEB GAMS",
+  "description": "منصة IDLEB GAMS لشحن الألعاب والتطبيقات والبطاقات الرقمية بسرعة وأمان.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
